@@ -3,7 +3,7 @@
 // 조각 하나만 내보내기:  openscad -D 'part="upper"' -o upper.stl clarinet.scad
 //   part = "mouthpiece" | "barrel" | "upper" | "lower" | "bell" | "fit_test"(결합 시험) | "all"(조립 미리보기)
 //
-// ⚠ 모든 치수는 첫 시제품용 대략값이다. 학생 클라리넷과 실제 부품(터치 모듈, 버튼, 인서트)을 재서 고친다.
+// ⚠ 모든 치수는 첫 시제품용 대략값이다. 학생 클라리넷과 실제 부품(터치 모듈, 버튼)을 재서 고친다.
 // 단위: mm
 
 part = "all";
@@ -20,13 +20,27 @@ lower_len      = 225;
 bell_len       = 120;
 bell_bottom_d  = 70;   // 벨 아래 끝 바깥 지름
 
-// ── 끼움 결합 (위 조각의 끼움부가 아래 조각 소켓으로 들어감) ──
+// ── 끼움 결합 (위 조각의 끼움부가 아래 조각 소켓으로 들어감, 볼트 없음) ──
+joint_type  = "bayonet"; // "bayonet" = 돌기를 L자 홈에 넣고 약 40° 돌려 잠금 (전선이 거의 안 꼬임, 추천)
+                         // "thread"  = 나사산으로 여러 바퀴 돌려 조임 (전선이 꼬이므로 커넥터를 빼고 조립)
 tenon_d     = 24;    // 끼움부 지름
 tenon_len   = 20;    // 끼움부 길이
-fit_gap     = 0.2;   // 소켓 틈새 (한쪽). 시험 출력으로 0.15~0.3 사이에서 맞춘다
-screw_d     = 3.4;   // M3 나사가 지나가는 구멍 (소켓 벽)
-insert_d    = 4.0;   // M3 열압입 인서트 구멍 (끼움부). 산 인서트 설명서 값으로 바꿀 것
-insert_depth = 6;
+fit_gap     = 0.2;   // 소켓 틈새 (한쪽). 결합 시험 조각으로 0.15~0.3 사이에서 맞춘다
+
+// 바요넷: 끼움부 둘레의 돌기 3개 → 소켓의 L자 홈(세로로 넣고 → 옆으로 돌려 잠금)
+lug_count     = 3;
+lug_w         = 5;    // 돌기 폭 (둘레 방향)
+lug_h         = 3.2;  // 돌기 높이 (길이 방향)
+lug_out       = 1.6;  // 돌기가 튀어나온 정도
+lug_from_tip  = 5;    // 끼움부 끝에서 돌기 가운데까지
+lock_angle    = 40;   // 돌려 잠그는 각도
+slot_gap      = 0.3;  // 홈 틈새 (한쪽)
+lug_angle0    = 90;   // 첫 돌기 위치 (90 = 오른쪽). 앞(0)·뒤(180) 센서 홈과 겹치지 않게
+
+// 나사산: 기울어진 원을 비틀어 올린 굵은 나사 (프린트에 유리한 둥근 산)
+thread_pitch  = 6;    // 한 바퀴에 나아가는 거리
+thread_depth  = 1.0;  // 산 깊이 (반지름 방향 출렁임)
+thread_gap    = 0.3;  // 나사 틈새 (한쪽)
 
 // ── 센서 홈 ──
 touch_w = 12;  touch_h = 16;  touch_depth = 4;    // TTP223 모듈 (약 11×15mm, 실측 필요)
@@ -80,17 +94,58 @@ module pocket(kind, z, angle) {
   }
 }
 
-// 위쪽 소켓: 위 조각의 끼움부가 들어오는 자리 + 나사 구멍(뒤쪽)
-module socket_cut(top) {
-  translate([0, 0, top - tenon_len - 1]) cylinder(d = tenon_d + 2 * fit_gap, h = tenon_len + 2);
-  translate([0, 0, top - tenon_len / 2]) rotate([90, 0, 0]) cylinder(d = screw_d, h = R + 2);
+// ── 결합 모양 ──
+// 조립했을 때 위 조각의 z = 0 이 아래 조각의 z = len 과 맞닿는다.
+// 끼움부는 z = -tenon_len … 0, 소켓은 z = len - tenon_len … len. 두 쪽을 같은 기준으로 만들어서
+// 끝까지 끼우면(바요넷: 돌려 잠그면, 나사: 끝까지 조이면) 앞쪽 키가 저절로 정렬된다.
+
+lug_z = -tenon_len + lug_from_tip;                  // 돌기 가운데 높이 (끼움부 기준)
+function arc_deg(len, r) = len / (2 * PI * r) * 360; // 둘레 길이 → 각도
+
+// 고리 모양 조각: 반지름 r1~r2, 높이 h, 각도 a0부터 da만큼
+module ring_sector(r1, r2, h, a0, da) {
+  rotate([0, 0, a0]) rotate_extrude(angle = da, $fn = 180) translate([r1, 0]) square([r2 - r1, h]);
 }
 
-// 아래쪽 끼움부: 몸통 아래로 튀어나온 짧은 관 + 인서트 구멍(뒤쪽, 소켓 나사 구멍과 같은 높이)
+// 나사산 몸통: 중심에서 thread_depth만큼 벗어난 원을 높이에 따라 돌린다 (z0에서 시작, 위로 h)
+module thread_body(r, z0, h) {
+  translate([0, 0, z0])
+    rotate([0, 0, 360 * z0 / thread_pitch])      // 오른나사: 위에서 볼 때 시계 방향으로 돌리면 조여짐
+      linear_extrude(height = h, twist = -360 * h / thread_pitch, slices = ceil(h / thread_pitch * 36), $fn = 64)
+        translate([thread_depth, 0]) circle(r = r);
+}
+
 module tenon() {
-  difference() {
+  if (joint_type == "thread") {
+    thread_body(tenon_d / 2 - thread_depth, -tenon_len, tenon_len + 0.01);
+  } else {
     translate([0, 0, -tenon_len]) cylinder(d = tenon_d, h = tenon_len + 0.01);
-    translate([0, 0, -tenon_len / 2]) rotate([90, 0, 0]) cylinder(d = insert_d, h = tenon_d / 2 + 1);
+    for (i = [0 : lug_count - 1]) {
+      a = lug_angle0 + i * 360 / lug_count;
+      da = arc_deg(lug_w, tenon_d / 2);
+      translate([0, 0, lug_z - lug_h / 2]) ring_sector(tenon_d / 2 - 0.5, tenon_d / 2 + lug_out, lug_h, a - da / 2, da);
+    }
+  }
+}
+
+// 소켓 자리 (아래 조각 위 끝 top에서 깎아 냄)
+module socket_cut(top) {
+  if (joint_type == "thread") {
+    // 끼움부와 같은 기준(top을 0으로 본 높이)으로 나사산을 만들고 틈새만큼 크게
+    translate([0, 0, top]) thread_body(tenon_d / 2 - thread_depth + thread_gap, -tenon_len - 1, tenon_len + 2);
+  } else {
+    translate([0, 0, top - tenon_len - 1]) cylinder(d = tenon_d + 2 * fit_gap, h = tenon_len + 2);
+    r1 = tenon_d / 2 - 0.5;
+    r2 = tenon_d / 2 + lug_out + slot_gap;
+    w = arc_deg(lug_w + 2 * slot_gap, tenon_d / 2);
+    zc = top + lug_z;                                  // 잠긴 돌기의 가운데 높이
+    for (i = [0 : lug_count - 1]) {
+      a = lug_angle0 + i * 360 / lug_count;
+      // 가로 홈: 잠긴 자리(a) ~ 들어오는 자리(a + lock_angle)
+      translate([0, 0, zc - lug_h / 2 - slot_gap]) ring_sector(r1, r2, lug_h + 2 * slot_gap, a - w / 2, lock_angle + w);
+      // 세로 홈: 들어오는 자리에서 소켓 입구까지
+      translate([0, 0, zc - lug_h / 2 - slot_gap]) ring_sector(r1, r2, top - zc + lug_h / 2 + slot_gap + 1, a + lock_angle - w / 2, w);
+    }
   }
 }
 
