@@ -18,3 +18,5 @@ jobs:
         run: node docs/test-csv.mjs
       - name: 신호 형식 시험
         run: node docs/test-board.mjs
+      - name: Pico 펌웨어 시험 (가짜 핀)
+        run: python3 firmware/test_firmware.py
