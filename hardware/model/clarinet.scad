@@ -48,7 +48,8 @@ touch_w = 10.6;  touch_h = 15.6;  touch_depth = 2.6;  // 사방 0.3mm 틈, 모�
 touch_slot_w = 4;  touch_slot_len = 12;              // 터치 홈 바닥 → 관 속 긴 전선 홈 (핀이 어느 끝에 있어도 됨)
 button_w = 5.9;               button_depth = 3.5;    // 사방 0.2mm 틈, 누르는 부분이 표면 위로 약 1.5mm
 leg_pitch = 5;  leg_slot_w = 1.2;  leg_slot_len = 8;  leg_depth = 3;  // 버튼 다리 4개가 들어갈 틈 2줄
-button_wire_d = 2.5;                                 // 버튼 다리 틈 끝 → 관 속 전선 구멍 (버튼 다리 2개에 전선 연결)
+button_wire_d = 3;                                   // 버튼 다리 아래 → 관 속 전선 구멍 (대각선 다리 2개에 하나씩)
+leg_x = 3.25;                                        // 다리가 있는 자리 (가운데에서 둘레 방향 거리, 몸체 밖 약 0.5mm)
 
 $fn = 96;
 R = body_d / 2;
@@ -102,8 +103,10 @@ module pocket(kind, z, angle) {
       // 다리 틈 2줄: 버튼 몸체는 두 줄 사이의 평평한 바닥에 얹힘. 다리 방향이 다르면 버튼을 90° 돌려 꽂는다
       for (s = [-1, 1])
         translate([-leg_slot_len / 2, R - d - leg_depth, s * leg_pitch / 2 - leg_slot_w / 2]) cube([leg_slot_len, leg_depth + 0.01, leg_slot_w]);
-      // 전선 구멍: 다리 틈 한쪽 끝에서 관 속으로 (가운데에 뚫으면 버튼을 받칠 바닥이 없어진다)
-      translate([leg_slot_len / 2 - button_wire_d / 2, 0, leg_pitch / 2]) rotate([-90, 0, 0]) cylinder(d = button_wire_d, h = R - d - leg_depth + 0.5);
+      // 전선 구멍 2개: 대각선 다리(버튼이 눌릴 때만 이어지는 두 다리) 바로 아래에서 관 속으로.
+      // 구멍 윗끝은 다리 틈 바닥까지만 → 버튼을 받치는 바닥은 그대로 (가운데에 뚫으면 받침이 없어진다)
+      for (s = [-1, 1])
+        translate([s * leg_x, 0, s * leg_pitch / 2]) rotate([-90, 0, 0]) cylinder(d = button_wire_d, h = R - d - leg_depth + 0.5);
     }
   }
 }
