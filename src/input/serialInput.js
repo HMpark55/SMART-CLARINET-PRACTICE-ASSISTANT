@@ -35,6 +35,8 @@ export class SerialLineSource {
     if (!serialSupported) throw new Error("Web Serial not supported");
     const port = await navigator.serial.requestPort(); // 사용자가 창을 닫으면 여기서 오류(NotFoundError)
     await port.open({ baudRate: BAUD_RATE });
+    // "받을 준비 됐다"는 신호(DTR)를 켠다. Pico(MicroPython)는 이 신호가 있어야 USB로 글자를 보내는 경우가 있다.
+    try { await port.setSignals?.({ dataTerminalReady: true, requestToSend: true }); } catch (_) {}
     this.port = port;
     this.onStatus("connected", port.getInfo?.() ?? {});
     this._readLoop(); // 기다리지 않는다: 연결이 끊길 때까지 계속 읽는다
