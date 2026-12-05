@@ -23,6 +23,8 @@
 
 ## 핀 배정
 
+![Pico 핀 위치](pico-pinout.png)
+
 | 채널 | 키 | Pico 핀 | 센서 | 연결 |
 |---|---|---|---|---|
 | 0~6 | T, L1, L2, L3, R1, R2, R3 | GP0~GP6 | 터치 센서 | OUT → GP핀, VCC → 3V3(OUT), GND → GND |
