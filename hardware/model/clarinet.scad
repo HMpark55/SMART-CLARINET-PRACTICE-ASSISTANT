@@ -44,11 +44,17 @@ thread_depth  = 1.0;  // 산 깊이 (반지름 방향 출렁임)
 thread_gap    = 0.3;  // 나사 틈새 (한쪽)
 
 // ── 터치 패드 (구리 테이프) ── 2026-12-13: 버튼·터치 모듈 대신 MPR121 + 구리 테이프로 변경
-// 패드 자리를 얕게 파서 구리 테이프를 붙일 위치를 표시하고, 가운데 구멍으로 전선 1가닥을 관 속에 넣는다.
+// 패드 자리를 얕게 파서 구리 테이프를 붙일 위치를 표시한다.
+// 전선은 패드 가운데가 아니라 패드 가장자리 밖 "꼬리 홈" 끝의 구멍으로 나온다:
+//   전선 끝을 꼬리 홈에 눕히고 → 구리 테이프의 꼬리(혀) 부분으로 덮어 납땜/접착.
+//   그래서 납땜 혹이 손가락이 닿는 패드 한가운데에 생기지 않는다.
 hole_pad_d = 11;                 // 손가락 구멍 키(T, L1~L3, R1~R3): 지름 11mm 원
 lever_pad_w = 7;  lever_pad_h = 11;   // 레버 키: 7 × 11mm 둥근 사각형 (둘레 방향 × 길이 방향)
 pad_depth = 0.4;                 // 패드 자리 깊이 (구리 테이프 두께보다 조금 깊게)
-pad_wire_d = 2.5;                // 패드 가운데 → 관 속 전선 구멍
+pad_wire_d = 2.5;                // 꼬리 끝 → 관 속 전선 구멍
+tab_w = 3.5;                     // 꼬리 홈 폭 (전선 + 납땜 자리)
+tab_off = 3;                     // 패드 가장자리에서 전선 구멍 가운데까지
+tab_depth = 1.0;                 // 꼬리 홈 깊이 (패드보다 깊게: 전선·납땜 혹이 들어가도록)
 
 // ── 반으로 가르기 (윗관·아랫관) ── 배선을 쉽게 하려고 길이 방향으로 두 쪽
 split_angle = 135;               // 이음선 방향 (반대쪽은 split_angle - 180 = -45). 패드가 이음선에 걸리지 않는 각도
@@ -58,52 +64,77 @@ pin_r = 12;                      // 관 가운데에서 핀 구멍까지 (전선
 $fn = 96;
 R = body_d / 2;
 
-// 키 배치: [이름, 종류("hole" = 구멍 키 원형 패드 | "lever" = 레버 키 사각 패드), 몸통 위 끝에서 거리(mm), 각도(도: 0 = 앞, 90 = 오른쪽, 180 = 뒤, -90 = 왼쪽)]
+// 키 배치: [이름, 종류("hole" = 구멍 키 원형 패드 | "lever" = 레버 키 사각 패드), 몸통 위 끝에서 거리(mm), 각도(도: 0 = 앞, 90 = 오른쪽, 180 = 뒤, -90 = 왼쪽),
+//           꼬리 방향("down" = 벨 쪽 | "up" = 마우스피스 쪽 | "cw" = 각도가 커지는 쪽 | "ccw" = 각도가 작아지는 쪽)]
+// 꼬리 방향은 옆 패드·이음선과 겹치지 않게 고름 (촘촘한 레버 줄은 손가락이 오지 않는 뒤쪽으로).
 // 앱의 키 ID(src/input/keys.js)와 같은 이름. 위치는 대략값 — 실물 클라리넷을 보고 고친다.
 UPPER_KEYS = [
-  ["a",         "lever",  34,  0],
-  ["throat_gs", "lever", 46, -25],
-  ["register",  "lever",  50, 180],
-  ["thumb",     "hole",   78, 180],
-  ["l1",        "hole",   70,   0],
-  ["l2",        "hole",  105,   0],
-  ["l3",        "hole",  140,   0],
-  ["key_eb",    "lever",  128,  60],
-  ["side1",     "lever",  150,  90],
-  ["side2",     "lever",  165,  90],
-  ["side3",     "lever",  180,  90],
-  ["side4",     "lever",  195,  90],
-  ["lp_cs",     "lever",  205, -70],
+  ["a",         "lever",  34,  0, "down"],
+  ["throat_gs", "lever", 46, -25, "down"],
+  ["register",  "lever",  50, 180, "down"],
+  ["thumb",     "hole",   78, 180, "down"],
+  ["l1",        "hole",   70,   0, "down"],
+  ["l2",        "hole",  105,   0, "down"],
+  ["l3",        "hole",  140,   0, "down"],
+  ["key_eb",    "lever",  128,  60, "down"],
+  ["side1",     "lever",  150,  90, "cw"],
+  ["side2",     "lever",  165,  90, "cw"],
+  ["side3",     "lever",  180,  90, "cw"],
+  ["side4",     "lever",  195,  90, "cw"],
+  ["lp_cs",     "lever",  205, -70, "down"],
 ];
 LOWER_KEYS = [
-  ["lp_fs",     "lever",  34, -80],
-  ["lp_e",      "lever",  49, -80],
-  ["lp_f",      "lever",  64, -80],
-  ["r1",        "hole",   60,   0],
-  ["r2",        "hole",   95,   0],
-  ["r3",        "hole",  130,   0],
-  ["key_b",     "lever",  125,  60],
-  ["rp_gs",     "lever",  165,  75],
-  ["rp_fs",     "lever",  180,  75],
-  ["rp_e",      "lever",  195,  75],
-  ["rp_f",      "lever",  210,  75],
+  ["lp_fs",     "lever",  34, -80, "ccw"],
+  ["lp_e",      "lever",  49, -80, "ccw"],
+  ["lp_f",      "lever",  64, -80, "ccw"],
+  ["r1",        "hole",   60,   0, "down"],
+  ["r2",        "hole",   95,   0, "down"],
+  ["r3",        "hole",  130,   0, "down"],
+  ["key_b",     "lever",  125,  60, "down"],
+  ["rp_gs",     "lever",  165,  75, "cw"],
+  ["rp_fs",     "lever",  180,  75, "cw"],
+  ["rp_e",      "lever",  195,  75, "cw"],
+  ["rp_f",      "lever",  210,  75, "cw"],
 ];
 
 // ── 부품 모양 ──
 
 // 패드 자리 하나: 앞(+Y)쪽에 만들고 각도만큼 돌린다.
-//   원형(구멍 키) 또는 둥근 사각형(레버 키)을 겉면에서 pad_depth 만큼 파고, 가운데에 관 속으로 전선 구멍.
-module pad(kind, z, angle) {
+//   원형(구멍 키) 또는 둥근 사각형(레버 키)을 겉면에서 pad_depth 만큼 파고,
+//   패드 가장자리 밖 tab 방향으로 꼬리 홈(tab_depth)을 내서 그 끝에 관 속 전선 구멍을 뚫는다.
+function pad_half_u(kind) = kind == "hole" ? hole_pad_d / 2 : lever_pad_w / 2;   // 둘레 방향 반폭
+function pad_half_v(kind) = kind == "hole" ? hole_pad_d / 2 : lever_pad_h / 2;   // 길이 방향 반길이
+
+// 겉면에서 depth 만큼만 남기는 껍질 (이것과 겹친 부분만 깎인다)
+module skin(depth) difference() { cylinder(r = R + 1, h = 40, center = true); cylinder(r = R - depth, h = 41, center = true); }
+
+// 전선 구멍 위치로 옮기기: 위아래는 z 이동, 둘레 방향은 관 축을 중심으로 회전
+module at_wire(kind, tab) {
+  if (tab == "down") translate([0, 0, -(pad_half_v(kind) + tab_off)]) children();
+  else if (tab == "up") translate([0, 0, pad_half_v(kind) + tab_off]) children();
+  else rotate([0, 0, (tab == "cw" ? -1 : 1) * (pad_half_u(kind) + tab_off) / R * 180 / PI]) children();
+}
+
+module pad(kind, z, angle, tab) {
   rotate([0, 0, -angle]) translate([0, 0, z]) {
-    // 겉면을 따라 얕게: 반지름 R - pad_depth 바깥쪽만 깎는다
     intersection() {
-      difference() { cylinder(r = R + 1, h = 40, center = true); cylinder(r = R - pad_depth, h = 41, center = true); }
+      skin(pad_depth);
       rotate([-90, 0, 0])
         if (kind == "hole") cylinder(d = hole_pad_d, h = R + 2);
         else hull() for (sx = [-1, 1], sz = [-1, 1])
           translate([sx * (lever_pad_w / 2 - 1.5), sz * (lever_pad_h / 2 - 1.5), 0]) cylinder(r = 1.5, h = R + 2);
     }
-    rotate([-90, 0, 0]) cylinder(d = pad_wire_d, h = R + 1);      // 가운데 → 관 속 전선 구멍
+    // 꼬리 홈: 패드 안쪽 조금(3mm)부터 전선 구멍까지
+    intersection() {
+      skin(tab_depth);
+      hull() {
+        at_wire(kind, tab) rotate([-90, 0, 0]) cylinder(d = tab_w, h = R + 2);
+        translate(tab == "down" ? [0, 0, -(pad_half_v(kind) - 3)] : tab == "up" ? [0, 0, pad_half_v(kind) - 3] : [0, 0, 0])
+          rotate([0, 0, tab == "cw" ? -(pad_half_u(kind) - 3) / R * 180 / PI : tab == "ccw" ? (pad_half_u(kind) - 3) / R * 180 / PI : 0])
+            rotate([-90, 0, 0]) cylinder(d = tab_w, h = R + 2);
+      }
+    }
+    at_wire(kind, tab) rotate([-90, 0, 0]) cylinder(d = pad_wire_d, h = R + 1);   // 꼬리 끝 → 관 속 전선 구멍
   }
 }
 
@@ -171,7 +202,7 @@ module joint(len, keys, d = body_d) {
     }
     translate([0, 0, -tenon_len - 1]) cylinder(d = channel_d, h = len + tenon_len + 2);
     socket_cut(len);
-    for (k = keys) pad(k[1], len - k[2], k[3]);
+    for (k = keys) pad(k[1], len - k[2], k[3], k[4]);
   }
 }
 
