@@ -2,7 +2,7 @@
 
 경제적 이유로 개인 레슨을 받기 어려운 학생이 혼자 클라리넷을 연습할 때, 운지와 음정에 대한 즉각적인 피드백을 받도록 돕는 크롬 웹페이지.
 
-- 최종 형태: 클라리넷 모형의 **키마다 센서를 하나씩**(터치 모듈 또는 버튼, 0/1 신호) 붙여 운지를 입력받고, 마이크로 음정을 분석한다. 센서 신호는 마이크로컨트롤러(후보: Raspberry Pi Pico)가 모아 USB(Web Serial)로 보낸다.
+- 최종 형태: 클라리넷 모형의 **키마다 구리 테이프 터치 패드**를 붙이고, 터치 칩 MPR121 2개가 읽어 Raspberry Pi Pico가 USB(Web Serial)로 보낸다. 마이크로 음정을 분석한다. 모형은 3D 프린팅, 윗관·아랫관은 반으로 갈라 출력.
 - 운지표는 이전 데모(세진 작성)의 것을 그대로 쓴다. 앱은 이번에 새로 만든다.
 - 연습은 두 가지: **운지 연습**(소리 없이 손가락 조합만), **음정 연주 연습**(실제로 불고 운지 + 음정 판정).
 - 하드웨어가 완성되기 전에는 키보드로 운지를 흉내 낸다. 그래서 앱은 하드웨어 없이 개발하고 테스트할 수 있어야 한다.
@@ -45,7 +45,7 @@ src/
   ui/           router.js(주소 #/...), keyTestView, fingeringPracticeView, guideView, chartView(운지표), debugView(개발용), clarinetDiagram
   assets/       favicon.svg
   i18n/         index.js, ko.js, en.js, zh.js
-firmware/       Pico 펌웨어 (MicroPython main.py, test_firmware.py)
+firmware/       Pico 펌웨어 (MicroPython main.py — MPR121 2개, test_firmware.py)
 hardware/model/ 3D 프린팅 클라리넷 모형 (clarinet.scad 원본, stl/ 출력 파일)
 docs/           개발 메모, 테스트 기록, 캡처, hardware.md(부품 안내), test-*.mjs(node 시험)
 ```
