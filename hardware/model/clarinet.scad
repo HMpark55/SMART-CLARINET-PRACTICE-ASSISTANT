@@ -1,9 +1,10 @@
 // 3D 프린팅 클라리넷 모형 — 5조각 (마우스피스 · 배럴 · 윗관 · 아랫관 · 벨)
 // OpenSCAD 파일. 맨 위 숫자만 바꾸면 모든 조각이 다시 계산된다.
 // 조각 하나만 내보내기:  openscad -D 'part="upper"' -o upper.stl clarinet.scad
-//   part = "mouthpiece" | "barrel" | "upper" | "lower" | "bell" | "fit_test"(결합 시험) | "all"(조립 미리보기)
+//   part = "mouthpiece" | "barrel" | "upper_A" | "upper_B" | "lower_A" | "lower_B" | "bell" | "fit_test"(결합 시험) | "all"(조립 미리보기)
+//   (윗관·아랫관은 반으로 갈라 A·B 두 쪽으로 출력. "upper"/"lower" 는 통짜 참고용)
 //
-// ⚠ 모든 치수는 첫 시제품용 대략값이다. 학생 클라리넷과 실제 부품(터치 모듈, 버튼)을 재서 고친다.
+// ⚠ 모든 치수는 첫 시제품용 대략값이다. 학생 클라리넷을 재서 고친다.
 // 단위: mm
 
 part = "all";
@@ -42,72 +43,67 @@ thread_pitch  = 6;    // 한 바퀴에 나아가는 거리
 thread_depth  = 1.0;  // 산 깊이 (반지름 방향 출렁임)
 thread_gap    = 0.3;  // 나사 틈새 (한쪽)
 
-// ── 센서 홈 ──
-// 실측 (2026-12-01): 터치 센서 10 × 15 × 2.5mm, 버튼 5.5 × 5.5mm·높이 5mm·다리 줄 간격 약 5mm
-touch_w = 10.6;  touch_h = 15.6;  touch_depth = 2.6;  // 사방 0.3mm 틈, 모듈 윗면이 표면과 거의 같은 높이
-touch_slot_w = 4;  touch_slot_len = 12;              // 터치 홈 바닥 → 관 속 긴 전선 홈 (핀이 어느 끝에 있어도 됨)
-button_w = 5.9;               button_depth = 3.5;    // 사방 0.2mm 틈, 누르는 부분이 표면 위로 약 1.5mm
-leg_pitch = 5;  leg_slot_w = 1.2;  leg_slot_len = 8;  leg_depth = 3;  // 버튼 다리 4개가 들어갈 틈 2줄
-button_wire_d = 3;                                   // 버튼 다리 아래 → 관 속 전선 구멍 (대각선 다리 2개에 하나씩)
-leg_x = 3.25;                                        // 다리가 있는 자리 (가운데에서 둘레 방향 거리, 몸체 밖 약 0.5mm)
+// ── 터치 패드 (구리 테이프) ── 2026-12-13: 버튼·터치 모듈 대신 MPR121 + 구리 테이프로 변경
+// 패드 자리를 얕게 파서 구리 테이프를 붙일 위치를 표시하고, 가운데 구멍으로 전선 1가닥을 관 속에 넣는다.
+hole_pad_d = 11;                 // 손가락 구멍 키(T, L1~L3, R1~R3): 지름 11mm 원
+lever_pad_w = 7;  lever_pad_h = 11;   // 레버 키: 7 × 11mm 둥근 사각형 (둘레 방향 × 길이 방향)
+pad_depth = 0.4;                 // 패드 자리 깊이 (구리 테이프 두께보다 조금 깊게)
+pad_wire_d = 2.5;                // 패드 가운데 → 관 속 전선 구멍
+
+// ── 반으로 가르기 (윗관·아랫관) ── 배선을 쉽게 하려고 길이 방향으로 두 쪽
+split_angle = 135;               // 이음선 방향 (반대쪽은 split_angle - 180 = -45). 패드가 이음선에 걸리지 않는 각도
+pin_d = 2.0;  pin_depth = 4;     // 맞춤 핀 구멍 (양쪽 모두 구멍 → 1.75mm 필라멘트를 7mm 잘라 끼움)
+pin_r = 12;                      // 관 가운데에서 핀 구멍까지 (전선 통로 7 ~ 겉면 17 사이)
 
 $fn = 96;
 R = body_d / 2;
 
-// 키 배치: [이름, 종류("touch"|"button"), 몸통 위 끝에서 거리(mm), 각도(도: 0 = 앞, 90 = 오른쪽, 180 = 뒤, -90 = 왼쪽)]
+// 키 배치: [이름, 종류("hole" = 구멍 키 원형 패드 | "lever" = 레버 키 사각 패드), 몸통 위 끝에서 거리(mm), 각도(도: 0 = 앞, 90 = 오른쪽, 180 = 뒤, -90 = 왼쪽)]
 // 앱의 키 ID(src/input/keys.js)와 같은 이름. 위치는 대략값 — 실물 클라리넷을 보고 고친다.
 UPPER_KEYS = [
-  ["a",         "button", 34,  0],
-  ["throat_gs", "button", 46, -35],
-  ["register",  "button", 50, 180],
-  ["thumb",     "touch",  78, 180],
-  ["l1",        "touch",  70,   0],
-  ["l2",        "touch", 105,   0],
-  ["l3",        "touch", 140,   0],
-  ["key_eb",    "button", 128,  60],
-  ["side1",     "button", 150,  90],
-  ["side2",     "button", 165,  90],
-  ["side3",     "button", 180,  90],
-  ["side4",     "button", 195,  90],
-  ["lp_cs",     "button", 205, -70],
+  ["a",         "lever",  34,  0],
+  ["throat_gs", "lever", 46, -25],
+  ["register",  "lever",  50, 180],
+  ["thumb",     "hole",   78, 180],
+  ["l1",        "hole",   70,   0],
+  ["l2",        "hole",  105,   0],
+  ["l3",        "hole",  140,   0],
+  ["key_eb",    "lever",  128,  60],
+  ["side1",     "lever",  150,  90],
+  ["side2",     "lever",  165,  90],
+  ["side3",     "lever",  180,  90],
+  ["side4",     "lever",  195,  90],
+  ["lp_cs",     "lever",  205, -70],
 ];
 LOWER_KEYS = [
-  ["lp_fs",     "button", 34, -80],
-  ["lp_e",      "button", 49, -80],
-  ["lp_f",      "button", 64, -80],
-  ["r1",        "touch",  60,   0],
-  ["r2",        "touch",  95,   0],
-  ["r3",        "touch", 130,   0],
-  ["key_b",     "button", 125,  60],
-  ["rp_gs",     "button", 165,  75],
-  ["rp_fs",     "button", 180,  75],
-  ["rp_e",      "button", 195,  75],
-  ["rp_f",      "button", 210,  75],
+  ["lp_fs",     "lever",  34, -80],
+  ["lp_e",      "lever",  49, -80],
+  ["lp_f",      "lever",  64, -80],
+  ["r1",        "hole",   60,   0],
+  ["r2",        "hole",   95,   0],
+  ["r3",        "hole",  130,   0],
+  ["key_b",     "lever",  125,  60],
+  ["rp_gs",     "lever",  165,  75],
+  ["rp_fs",     "lever",  180,  75],
+  ["rp_e",      "lever",  195,  75],
+  ["rp_f",      "lever",  210,  75],
 ];
 
 // ── 부품 모양 ──
 
-// 센서 홈 하나: 앞(+Y)쪽에 만들고 각도만큼 돌린다. 홈 바닥이 평평해서 모듈·버튼을 붙이기 쉽다.
-module pocket(kind, z, angle) {
-  w = kind == "touch" ? touch_w : button_w;
-  h = kind == "touch" ? touch_h : button_w;
-  d = kind == "touch" ? touch_depth : button_depth;
-  // 홈 안의 방향: x = 둘레 방향, y = 바깥(표면) 방향, z = 관 길이 방향
+// 패드 자리 하나: 앞(+Y)쪽에 만들고 각도만큼 돌린다.
+//   원형(구멍 키) 또는 둥근 사각형(레버 키)을 겉면에서 pad_depth 만큼 파고, 가운데에 관 속으로 전선 구멍.
+module pad(kind, z, angle) {
   rotate([0, 0, -angle]) translate([0, 0, z]) {
-    translate([-w / 2, R - d, -h / 2]) cube([w, d + 5, h]);              // 홈
-    if (kind == "touch") {
-      // 바닥 → 관 속 긴 전선 홈 (관 길이 방향)
-      hull() for (s = [-1, 1])
-        translate([0, 0, s * (touch_slot_len - touch_slot_w) / 2]) rotate([-90, 0, 0]) cylinder(d = touch_slot_w, h = R);
-    } else {
-      // 다리 틈 2줄: 버튼 몸체는 두 줄 사이의 평평한 바닥에 얹힘. 다리 방향이 다르면 버튼을 90° 돌려 꽂는다
-      for (s = [-1, 1])
-        translate([-leg_slot_len / 2, R - d - leg_depth, s * leg_pitch / 2 - leg_slot_w / 2]) cube([leg_slot_len, leg_depth + 0.01, leg_slot_w]);
-      // 전선 구멍 2개: 대각선 다리(버튼이 눌릴 때만 이어지는 두 다리) 바로 아래에서 관 속으로.
-      // 구멍 윗끝은 다리 틈 바닥까지만 → 버튼을 받치는 바닥은 그대로 (가운데에 뚫으면 받침이 없어진다)
-      for (s = [-1, 1])
-        translate([s * leg_x, 0, s * leg_pitch / 2]) rotate([-90, 0, 0]) cylinder(d = button_wire_d, h = R - d - leg_depth + 0.5);
+    // 겉면을 따라 얕게: 반지름 R - pad_depth 바깥쪽만 깎는다
+    intersection() {
+      difference() { cylinder(r = R + 1, h = 40, center = true); cylinder(r = R - pad_depth, h = 41, center = true); }
+      rotate([-90, 0, 0])
+        if (kind == "hole") cylinder(d = hole_pad_d, h = R + 2);
+        else hull() for (sx = [-1, 1], sz = [-1, 1])
+          translate([sx * (lever_pad_w / 2 - 1.5), sz * (lever_pad_h / 2 - 1.5), 0]) cylinder(r = 1.5, h = R + 2);
     }
+    rotate([-90, 0, 0]) cylinder(d = pad_wire_d, h = R + 1);      // 가운데 → 관 속 전선 구멍
   }
 }
 
@@ -175,7 +171,7 @@ module joint(len, keys, d = body_d) {
     }
     translate([0, 0, -tenon_len - 1]) cylinder(d = channel_d, h = len + tenon_len + 2);
     socket_cut(len);
-    for (k = keys) pocket(k[1], len - k[2], k[3]);
+    for (k = keys) pad(k[1], len - k[2], k[3]);
   }
 }
 
@@ -220,13 +216,43 @@ module bell() {
   }
 }
 
+// ── 반으로 가르기 ──
+// 이음면 = 관 축을 지나고 split_angle 방향을 품은 평면. half = "A"(앞·오른쪽 쪽) / "B"(뒤·왼쪽 쪽)
+// 아래 local 좌표: 이음면이 y = 0, A 쪽이 y > 0 (rotate([0,0,-(split_angle-90)]) 로 실제 방향에 맞춤)
+module in_seam_frame() rotate([0, 0, -(split_angle - 90)]) children();
+
+module pin_holes(len) {
+  // 이음면 양쪽 날개(전선 통로 양옆)에 핀 구멍. 끼움부·소켓(끝 21mm) 근처는 피함
+  for (x = [-pin_r, pin_r], z = [25, len / 2, len - 40])
+    in_seam_frame() translate([x, 0, z]) rotate([90, 0, 0]) cylinder(d = pin_d, h = 2 * pin_depth, center = true);
+}
+
+module half(len, keys, which) {
+  difference() {
+    intersection() {
+      joint(len, keys);
+      in_seam_frame() translate([-100, which == "A" ? 0 : -100, -tenon_len - 5]) cube([200, 100, len + tenon_len + 10]);
+    }
+    pin_holes(len);
+  }
+}
+
+// 반쪽 출력 방향: 이음면을 바닥에, 길이 방향을 눕혀서
+module half_print(len, keys, which) {
+  rotate([which == "A" ? 90 : -90, 0, 0]) rotate([0, 0, split_angle - 90]) half(len, keys, which);
+}
+
 // 출력 방향으로 놓기: 소켓 쪽을 바닥에(평평한 링), 끼움부는 위로
 module print_flip(len) { translate([0, 0, len]) rotate([180, 0, 0]) children(); }
 
 if (part == "mouthpiece") mouthpiece_print();
 if (part == "barrel")     print_flip(barrel_len) barrel();
-if (part == "upper")      print_flip(upper_len) joint(upper_len, UPPER_KEYS);
-if (part == "lower")      print_flip(lower_len) joint(lower_len, LOWER_KEYS);
+if (part == "upper")      print_flip(upper_len) joint(upper_len, UPPER_KEYS);   // 통짜 (참고용)
+if (part == "lower")      print_flip(lower_len) joint(lower_len, LOWER_KEYS);   // 통짜 (참고용)
+if (part == "upper_A")    half_print(upper_len, UPPER_KEYS, "A");
+if (part == "upper_B")    half_print(upper_len, UPPER_KEYS, "B");
+if (part == "lower_A")    half_print(lower_len, LOWER_KEYS, "A");
+if (part == "lower_B")    half_print(lower_len, LOWER_KEYS, "B");
 if (part == "bell")       bell();
 if (part == "all")        assembled();
 // 결합 시험 조각: 큰 조각을 뽑기 전에 끼움 틈새(fit_gap)를 확인. 같은 것을 2개 뽑아 서로 끼워 본다.
