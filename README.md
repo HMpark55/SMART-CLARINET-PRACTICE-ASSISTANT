@@ -9,6 +9,7 @@
 | [SPEC.md](SPEC.md) | 명세: 키 목록, 신호 형식, 기록 필드 |
 | [CLAUDE.md](CLAUDE.md) | 지켜야 할 규칙 (Claude Code도 이 파일을 읽는다) |
 | [docs/hardware.md](docs/hardware.md) | 센서·보드 부품 안내 |
+| [docs/assembly/](docs/assembly/assembly-guide.pdf) | **그림 조립 설명서** (부품 연결 → 패드 → 모형 조립 → 시스템 시험, 20단계) |
 | [firmware/](firmware/README.md) | Pico 펌웨어 설치·핀 배정 |
 | [hardware/model/](hardware/model/README.md) | 3D 프린팅 클라리넷 모형 (STL, 설계 원본) |
 
