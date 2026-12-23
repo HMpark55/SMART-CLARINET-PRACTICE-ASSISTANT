@@ -1,5 +1,5 @@
-# 펌웨어 시험 (실제 Pico 없이 컴퓨터에서). 실행: python3 firmware/test_firmware.py
-# 가짜 machine.Pin(핀 값을 직접 정함)과 가짜 시계로 main.py 를 그대로 돌려 본다.
+# 펌웨어 시험 (실제 Pico·MPR121 없이 컴퓨터에서). 실행: python3 firmware/test_firmware.py
+# 가짜 I2C가 MPR121 칩처럼 대답하게 해 놓고 main.py 를 그대로 돌려 본다.
 import io
 import os
 import re
@@ -8,27 +8,62 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# ── 가짜 하드웨어 ──
-levels = {}          # GP 번호 → 강제로 정한 값 (없으면 풀업/풀다운 기본값)
+
+class FakeChip:
+    """MPR121 흉내: 레지스터 저장, 리셋하면 0x5D = 0x24, 0x00~0x01 = 닿은 패드."""
+
+    def __init__(self, real=True):
+        self.reg = {}
+        self.real = real
+        self.touch = 0
+        self.fail_reads = 0
+
+    def write(self, reg, val):
+        self.reg[reg] = val
+        if reg == 0x80 and val == 0x63:
+            self.reg[0x5D] = 0x24 if self.real else 0x00
+
+    def read(self, reg, n):
+        if reg == 0x00:
+            if self.fail_reads:
+                self.fail_reads -= 1
+                raise OSError(5)
+            return bytes([self.touch & 0xFF, (self.touch >> 8) & 0x0F])
+        return bytes([self.reg.get(reg + i, 0) for i in range(n)])
+
+
+chips = {}   # I2C 번호 → FakeChip (없으면 보드 없음)
+
+
+class FakeI2C:
+    def __init__(self, bus, sda=None, scl=None, freq=None):
+        self.bus = bus
+
+    def _chip(self, addr):
+        c = chips.get(self.bus)
+        if c is None or addr != 0x5A:
+            raise OSError(19)   # ENODEV: 대답 없음
+        return c
+
+    def writeto_mem(self, addr, reg, data):
+        self._chip(addr).write(reg, data[0])
+
+    def readfrom_mem(self, addr, reg, n):
+        return self._chip(addr).read(reg, n)
 
 
 class FakePin:
-    IN, OUT, PULL_UP, PULL_DOWN = "in", "out", "up", "down"
+    OUT = "out"
 
-    def __init__(self, gp, mode=None, pull=None):
-        self.gp, self.pull, self._v = gp, pull, 0
+    def __init__(self, *a, **k):
+        pass
 
     def value(self, v=None):
-        if v is not None:          # 출력 핀(LED)
-            self._v = v
-            return None
-        if self.gp in levels:
-            return levels[self.gp]
-        return 1 if self.pull == FakePin.PULL_UP else 0
+        return 0
 
 
 clock = {"ms": 0}
-script = []          # [(시각 ms, 함수)] — 그 시각이 되면 핀 값을 바꾼다
+script = []
 
 
 class Stop(Exception):
@@ -43,55 +78,72 @@ def sleep_ms(ms):
         raise Stop()
 
 
-sys.modules["machine"] = types.SimpleNamespace(Pin=FakePin)
+sys.modules["machine"] = types.SimpleNamespace(I2C=FakeI2C, Pin=FakePin)
 sys.modules["time"] = types.SimpleNamespace(
     ticks_ms=lambda: clock["ms"], ticks_diff=lambda a, b: a - b, sleep_ms=sleep_ms)
 sys.path.insert(0, HERE)
 import main as fw  # noqa: E402
 
-# ── 시나리오 ──
-def at(ms, **gp_values):
-    script.append((ms, lambda: levels.update({int(k[2:]): v for k, v in gp_values.items()})))
 
-at(100, gp0=1, gp1=1, gp2=1)              # 터치: T + L1 + L2       → K 7
-at(200, gp7=0)                            # 버튼: REG 누름          → K 87
-at(300, gp8=0); at(305, gp8=1); at(310, gp8=0); at(315, gp8=1)   # A 버튼 떨림(10ms 안에 깜빡) → 무시
-at(400, gp26=0)                           # 채널 23 (목 G#) = GP26   → K 800087
-at(500, gp0=0, gp1=0, gp2=0, gp7=1, gp26=1)  # 모두 뗌               → K 0
-END_MS = 2700                             # 2초 넘게 가만히 → 같은 상태 다시 보냄
+def run_scenario(setup_chips, events, end_ms):
+    global END_MS
+    chips.clear()
+    chips.update(setup_chips)
+    script.clear()
+    script.extend(events)
+    clock["ms"] = 0
+    END_MS = end_ms
+    out = io.StringIO()
+    real = sys.stdout
+    sys.stdout = out
+    try:
+        fw.run()
+    except Stop:
+        pass
+    finally:
+        sys.stdout = real
+    return out.getvalue().splitlines()
 
-out = io.StringIO()
-real_stdout = sys.stdout
-sys.stdout = out
-try:
-    fw.run()
-except Stop:
-    pass
-finally:
-    sys.stdout = real_stdout
-lines = out.getvalue().splitlines()
 
-# ── 확인 ──
 failed = 0
 def check(name, ok, detail=""):
     global failed
     failed += 0 if ok else 1
     print(("OK  " if ok else "FAIL") + " " + name + (f"  ({detail})" if detail else ""))
 
-k_lines = [l for l in lines if l.startswith("K ")]
-check("시작 알림 줄", lines[0].startswith("# clarinet board"), lines[0])
-check("변화 순서", k_lines[:5] == ["K 0", "K 7", "K 87", "K 800087", "K 0"], k_lines[:5])
-check("버튼 떨림 무시 (A 버튼 줄 없음)", not any(int(l[2:], 16) & (1 << 8) for l in k_lines))
-check("2초 뒤 같은 상태 다시 보냄", k_lines[5:] == ["K 0"], k_lines[5:])
-check("연결 안 된 핀은 0 (풀다운/풀업 기본값)", k_lines[0] == "K 0")
+# ── 1. 보드 2개 ──
+A, B = FakeChip(), FakeChip()
+def touch(chip, bits):
+    return lambda: setattr(chip, "touch", bits)
+lines = run_scenario({0: A, 1: B}, [
+    (100, touch(A, 0b111)),                 # 보드 A 패드 0,1,2 = T, L1, L2 → K 7
+    (200, touch(B, 1 << 11)),               # 보드 B 패드 11 = 채널 23 (목 G#) → K 800007
+    (250, lambda: setattr(A, "fail_reads", 1)),  # 잠깐 읽기 오류 → 무시
+    (300, touch(A, 0)), (300, touch(B, 0)), # 모두 뗌 → K 0
+], 2600)
+k = [l for l in lines if l.startswith("K ")]
+check("보드 A·B 준비 알림", "# board A ready (I2C0: SDA=GP0, SCL=GP1)" in lines and "# board B ready (I2C1: SDA=GP2, SCL=GP3)" in lines)
+check("칩 설정: 측정 시작(0x5E=0x8C), 패드 기준값", A.reg.get(0x5E) == 0x8C and A.reg.get(0x41) == fw.TOUCH_THRESHOLD and A.reg.get(0x42 + 2 * 11) == fw.RELEASE_THRESHOLD)
+check("변화 순서", k[:4] == ["K 0", "K 7", "K 800007", "K 0"], k[:4])
+check("읽기 오류가 있어도 계속 동작", "K 0" in k[3:4])
+check("2초 뒤 같은 상태 다시 보냄", k[4:] == ["K 0"], k[4:])
 
-# 앱(keys.js)과 채널 순서가 같은지
+# ── 2. 보드 B 없음 (A만 연결해도 시험 가능) ──
+A = FakeChip()
+lines = run_scenario({0: A}, [(100, touch(A, 1 << 7))], 300)
+check("보드 B 없음 알림", "# board B not found (I2C1: SDA=GP2, SCL=GP3)" in lines)
+check("보드 A만으로 동작 (패드 7 = REG → K 80)", "K 80" in lines, [l for l in lines if l.startswith("K ")])
+
+# ── 3. MPR121이 아닌 칩 ──
+lines = run_scenario({0: FakeChip(real=False)}, [], 100)
+check("MPR121이 아니면 없는 보드로 처리", "# board A not found (I2C0: SDA=GP0, SCL=GP1)" in lines)
+
+# ── 4. 앱과 맞는지 ──
 keys_js = open(os.path.join(HERE, "..", "src", "input", "keys.js"), encoding="utf-8").read()
 app_ids = re.findall(r'\{ id: "([a-z0-9_]+)"', keys_js)
 check("채널 순서 = 앱 keys.js 순서", app_ids == fw.NAMES, f"{len(app_ids)}개")
-touch_ids = re.findall(r'\{ id: "([a-z0-9_]+)",\s*label: "[^"]*",\s*group: "hole"', keys_js)
-check("터치 채널 = 앱의 구멍(hole) 7개", touch_ids == fw.NAMES[:7] and list(fw.TOUCH_CHANNELS) == list(range(7)))
-check("핀 24개, 겹침 없음", len(set(fw.PIN_OF_CHANNEL)) == 24)
+all_ch = [c for b in fw.BOARDS for c in b[4]]
+check("채널 24개를 두 보드가 겹침 없이 나눠 맡음", sorted(all_ch) == list(range(24)))
 
 print("all passed" if not failed else f"{failed} failed")
 sys.exit(1 if failed else 0)
